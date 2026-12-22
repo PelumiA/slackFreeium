@@ -1,0 +1,42 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "slack-freeium",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "slack-freeium",
+      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+    }
+  ],
+  // Optional: enable R2 in the Cloudflare dashboard (free up to 10 GB/mo, $0 egress)
+  // to archive raw Slack event JSON payloads and file attachments.
+  // Create the bucket with: npx wrangler r2 bucket create slack-freeium-archive
+  // Then uncomment the block below:
+  // "r2_buckets": [
+  //   {
+  //     "binding": "ARCHIVE_BUCKET",
+  //     "bucket_name": "slack-freeium-archive"
+  //   }
+  // ],
+  "triggers": {
+    // Daily safety-net sync at 04:00 UTC to catch any missed webhook events
+    "crons": ["0 4 * * *"]
+  },
+  "vars": {
+    "WORKSPACE_NAME": "Slack Freeium",
+    // Set to "false" to skip downloading/storing file attachments in R2
+    "ARCHIVE_FILES": "true",
+    // Optional comma-separated channel IDs (leave empty to archive all channels the bot is invited to)
+    "CHANNEL_ALLOWLIST": "",
+    // How many days back the initial backfill / cron sync checks (max 90 on Slack Free)
+    "SYNC_LOOKBACK_DAYS": "90"
+  }
+}

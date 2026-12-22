@@ -1,0 +1,14 @@
+# Copy this file to .dev.vars for local development.
+# For production, upload secrets with: npx wrangler secret put <NAME>
+
+# Slack Bot User OAuth Token (starts with xoxb-)
+SLACK_BOT_TOKEN=xoxb-your-bot-token
+
+# Slack App Signing Secret (Basic Information -> App Credentials)
+SLACK_SIGNING_SECRET=your-signing-secret
+
+# Optional password to lock the web app UI & API (recommended for public URLs)
+APP_PASSWORD=change-me
+
+# Optional separate secret for signing session cookies (falls back to APP_PASSWORD)
+SESSION_SECRET=random-long-string

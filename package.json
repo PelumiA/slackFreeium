@@ -1,0 +1,32 @@
+{
+  "name": "slack-freeium",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:worker": "npm run build && npx wrangler dev",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.worker.json --noEmit",
+    "deploy": "npm run build && npx wrangler deploy",
+    "db:migrate:local": "npx wrangler d1 execute slack-freeium --local --file=./migrations/0001_init.sql",
+    "db:migrate:remote": "npx wrangler d1 execute slack-freeium --remote --file=./migrations/0001_init.sql",
+    "db:seed:local": "npx wrangler d1 execute slack-freeium --local --file=./scripts/seed-demo.sql"
+  },
+  "dependencies": {
+    "lucide-react": "^0.487.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250422.0",
+    "@tailwindcss/vite": "^4.1.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.4.1",
+    "tailwindcss": "^4.1.0",
+    "typescript": "^5.8.0",
+    "vite": "^6.3.0",
+    "wrangler": "^4.12.0"
+  }
+}
