@@ -198,21 +198,19 @@ async function setupR2Bucket() {
   }
   ok('R2 bucket "slack-freeium-archive" is ready.');
 
-  const commentedBlock = `  // "r2_buckets": [
-  //   {
-  //     "binding": "ARCHIVE_BUCKET",
-  //     "bucket_name": "slack-freeium-archive"
-  //   }
-  // ],`;
-  const activeBlock = `  "r2_buckets": [
-    {
-      "binding": "ARCHIVE_BUCKET",
-      "bucket_name": "slack-freeium-archive"
-    }
-  ],`;
+  const r2CommentedRegex = /  \/\/ "r2_buckets": \[\r?\n  \/\/   \{\r?\n  \/\/     "binding": "ARCHIVE_BUCKET",\r?\n  \/\/     "bucket_name": "slack-freeium-archive"\r?\n  \/\/   \}\r?\n  \/\/ \],/;
+  const eol = content.includes('\r\n') ? '\r\n' : '\n';
+  const activeBlock = [
+    '  "r2_buckets": [',
+    '    {',
+    '      "binding": "ARCHIVE_BUCKET",',
+    '      "bucket_name": "slack-freeium-archive"',
+    '    }',
+    '  ],',
+  ].join(eol);
 
-  if (content.includes(commentedBlock)) {
-    content = content.replace(commentedBlock, activeBlock);
+  if (r2CommentedRegex.test(content)) {
+    content = content.replace(r2CommentedRegex, activeBlock);
     writeWrangler(content);
     ok('Uncommented r2_buckets in wrangler.jsonc.');
   } else {
