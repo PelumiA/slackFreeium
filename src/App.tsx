@@ -1,4 +1,4 @@
-import { Archive, Hash, Loader2, Lock, Menu, Search } from 'lucide-react';
+import { Archive, Hash, Loader2, Lock, Menu, Search, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { LoginScreen } from './components/LoginScreen';
 import { MessageList } from './components/MessageList';
@@ -30,6 +30,8 @@ export function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [clearingDemo, setClearingDemo] = useState(false);
+  const [confirmBannerClear, setConfirmBannerClear] = useState(false);
 
   const [darkMode, setDarkMode] = useState(() => {
     try {
@@ -160,6 +162,28 @@ export function App() {
     setActiveChannelId(null);
   };
 
+  const handleDemoCleared = async () => {
+    setMessages([]);
+    setActiveThread(null);
+    setActiveChannelId(null);
+    setHasMore(false);
+    setOldestTs(null);
+    await loadWorkspaceData();
+  };
+
+  const handleBannerClearDemo = async () => {
+    setClearingDemo(true);
+    try {
+      await api.clearDemoData();
+      setConfirmBannerClear(false);
+      await handleDemoCleared();
+    } catch (err) {
+      console.error('Failed to clear demo data:', err);
+    } finally {
+      setClearingDemo(false);
+    }
+  };
+
   if (bootLoading) {
     return (
       <div className="flex h-full items-center justify-center bg-white dark:bg-[#1A1D21]">
@@ -252,6 +276,48 @@ export function App() {
           </div>
         </header>
 
+        {/* Demo data preview banner */}
+        {status?.mode === 'demo' && (
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-[12.5px] text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
+            <span>
+              Viewing <strong>demo preview data</strong>. Remove it before syncing your real Slack
+              workspace.
+            </span>
+            <div className="flex items-center gap-1.5">
+              {!confirmBannerClear ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmBannerClear(true)}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-amber-300 bg-white px-2.5 py-1 text-[12px] font-semibold text-amber-900 transition-colors hover:bg-amber-100 dark:border-amber-700/70 dark:bg-amber-900/40 dark:text-amber-100 dark:hover:bg-amber-900/70"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Remove Demo Data
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmBannerClear(false)}
+                    disabled={clearingDemo}
+                    className="cursor-pointer rounded-md border border-amber-300 px-2 py-1 text-[12px] font-medium hover:bg-amber-100 dark:border-amber-700/70 dark:hover:bg-amber-900/50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleBannerClearDemo}
+                    disabled={clearingDemo}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-rose-600 px-2.5 py-1 text-[12px] font-semibold text-white transition-colors hover:bg-rose-700 disabled:opacity-60"
+                  >
+                    {clearingDemo && <Loader2 className="h-3 w-3 animate-spin" />}
+                    Confirm Remove
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Channel stream or empty onboarding */}
         {activeChannel ? (
           <MessageList
@@ -321,6 +387,7 @@ export function App() {
           await loadWorkspaceData();
           if (activeChannelId) await loadChannelMessages(activeChannelId);
         }}
+        onDemoCleared={handleDemoCleared}
       />
     </div>
   );

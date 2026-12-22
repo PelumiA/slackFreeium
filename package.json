@@ -9,6 +9,10 @@
     "build": "vite build",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.worker.json --noEmit",
     "deploy": "npm run build && npx wrangler deploy",
+    "setup": "node scripts/setup.mjs",
+    "setup:r2": "node scripts/setup.mjs --r2-only",
+    "setup:secrets": "node scripts/setup.mjs --secrets-only",
+    "setup:domain": "node scripts/setup.mjs --domain-only",
     "db:migrate:local": "npx wrangler d1 execute slack-freeium --local --file=./migrations/0001_init.sql",
     "db:migrate:remote": "npx wrangler d1 execute slack-freeium --remote --file=./migrations/0001_init.sql",
     "db:seed:local": "npx wrangler d1 execute slack-freeium --local --file=./scripts/seed-demo.sql"

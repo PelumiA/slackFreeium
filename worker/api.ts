@@ -343,6 +343,37 @@ export async function handleApiRequest(request: Request, env: Env): Promise<Resp
     return new Response(object.body, { status: 200, headers });
   }
 
+  // --- Remove demo seed data (only allowed when sync_state.mode === 'demo') ---
+  if (path === '/api/admin/clear-demo' && request.method === 'POST') {
+    const modeRow = await env.DB.prepare(
+      "SELECT value FROM sync_state WHERE key = 'mode'"
+    ).first<{ value: string }>();
+
+    if (modeRow?.value !== 'demo') {
+      return json(
+        { error: 'Database is not in demo mode. Refusing to clear live archive data.' },
+        400
+      );
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM messages_fts'),
+      env.DB.prepare('DELETE FROM reactions'),
+      env.DB.prepare('DELETE FROM files'),
+      env.DB.prepare('DELETE FROM messages'),
+      env.DB.prepare('DELETE FROM channels'),
+      env.DB.prepare('DELETE FROM users'),
+      env.DB.prepare("DELETE FROM sync_state WHERE key IN ('last_sync_at', 'last_event_at')"),
+      env.DB.prepare(
+        `INSERT INTO sync_state (key, value, updated_at) VALUES ('mode', 'empty', ?)
+         ON CONFLICT(key) DO UPDATE SET value = 'empty', updated_at = excluded.updated_at`
+      ).bind(now),
+    ]);
+
+    return json({ ok: true, cleared: true });
+  }
+
   // --- Manual sync / backfill trigger ---
   if (path === '/api/admin/sync' && request.method === 'POST') {
     if (!env.SLACK_BOT_TOKEN) {

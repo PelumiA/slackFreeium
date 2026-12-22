@@ -1,0 +1,45 @@
+{
+  "display_information": {
+    "name": "Slack Freeium",
+    "description": "Archives selected Slack channels into your own Cloudflare D1/R2 storage.",
+    "background_color": "#1e1629"
+  },
+  "features": {
+    "bot_user": {
+      "display_name": "Slack Freeium",
+      "always_online": false
+    }
+  },
+  "oauth_config": {
+    "scopes": {
+      "bot": [
+        "channels:read",
+        "channels:history",
+        "groups:read",
+        "groups:history",
+        "users:read",
+        "files:read"
+      ]
+    }
+  },
+  "settings": {
+    "event_subscriptions": {
+      "request_url": "https://REPLACE_WITH_YOUR_WORKER_URL/api/slack/events",
+      "bot_events": [
+        "message.channels",
+        "message.groups",
+        "reaction_added",
+        "reaction_removed",
+        "channel_rename",
+        "channel_created",
+        "channel_archive",
+        "channel_unarchive",
+        "user_change",
+        "team_join"
+      ]
+    },
+    "org_deploy_enabled": false,
+    "socket_mode_enabled": false,
+    "token_rotation_enabled": false
+  }
+}

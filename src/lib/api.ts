@@ -57,4 +57,8 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ lookbackDays }),
     }),
+  clearDemoData: () =>
+    fetchJson<{ ok: boolean; cleared: boolean }>('/api/admin/clear-demo', {
+      method: 'POST',
+    }),
 };

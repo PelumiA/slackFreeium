@@ -8,14 +8,102 @@ Archive selected Slack channels permanently on **Cloudflare's free tier** and br
 
 ## Architecture (Free Tier)
 
-- **Cloudflare Worker** (`worker/`) — single deployment serving both the REST API, the Slack Events webhook, a daily safety-net Cron Trigger, and the compiled React SPA (`dist/`).
-- **Cloudflare D1** (free: 5 GB storage, 5M reads/day) — normalized channels, users, messages, reactions, files, and an **FTS5** full-text search index.
-- **Cloudflare R2** *(optional, free: 10 GB/mo, $0 egress)* — immutable raw event JSON archive and mirrored Slack file attachments. *(Note: Cloudflare requires a payment method on file to enable R2, even within the free tier. The app works completely fine on D1 alone until you turn R2 on.)*
-- **React + Vite + Tailwind CSS v4** (`src/`) — Slack-like UI with deep aubergine sidebar, light/dark canvas toggle, grouped messages, mrkdwn formatting, thread drawer, and `Ctrl+K` / `Cmd+K` search.
+- **Cloudflare Worker** (`worker/`) — single deployment serving the REST API, Slack Events webhook, daily safety-net Cron Trigger, and compiled React SPA (`dist/`).
+- **Cloudflare D1** *(free: 5 GB storage, 5M reads/day)* — stores channels, users, messages, reactions, files metadata, and an **FTS5** full-text search index.
+- **Cloudflare R2** *(optional — free: 10 GB/mo, $0 egress)* — stores immutable raw Slack event JSON payloads and mirrored file attachments. *(Cloudflare requires a payment method on file to activate R2, even within the free tier. Everything works on D1 alone until you enable it.)*
+- **React + Vite + Tailwind CSS v4** (`src/`) — Slack-like UI with aubergine sidebar, light/dark canvas toggle, grouped messages, mrkdwn formatting, thread drawer, and `Ctrl+K` / `Cmd+K` search.
 
 ---
 
-## 1. Local Preview (with Demo Data)
+## Quick Start (Guided Setup)
+
+The fastest way to get up and running is the interactive setup script:
+
+```bash
+git clone https://github.com/PelumiA/slackFreeium.git
+cd slackFreeium
+npm install
+npm run setup
+```
+
+`npm run setup` walks you through every step in order (and pauses wherever you need to finish something in a browser):
+
+1. **Connect to Cloudflare** — runs `npx wrangler login` if you aren't signed in yet.
+2. **Create & migrate D1 database** — creates `slack-freeium` (or reuses it if it exists), writes the `database_id` into `wrangler.jsonc`, and applies `migrations/0001_init.sql`.
+3. **Pause for R2 storage (optional)** — gives you a chance to open **Cloudflare Dashboard → R2 Object Storage**, add a payment method to activate the free 10 GB/mo tier, then creates `slack-freeium-archive` and uncomments `r2_buckets` in `wrangler.jsonc`. You can also type `skip` and run `npm run setup:r2` later.
+4. **Deploy the Worker** — publishes your app and prints your live `https://slack-freeium.<subdomain>.workers.dev` URL (needed before creating the Slack app so Event Subscriptions verification succeeds immediately).
+5. **Slack App & secrets** — pauses while you create your Slack app using [slack-app-manifest.json](./slack-app-manifest.json), then prompts for `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, and `APP_PASSWORD` (and auto-generates a random `SESSION_SECRET`).
+6. **Optional custom domain** — if you already own a domain, offers to attach it right in `wrangler.jsonc` and redeploy.
+
+### Standalone Setup Commands
+
+You can also run any step by itself later:
+
+| Command | What it does |
+| :--- | :--- |
+| `npm run setup` | Full guided setup from login through deploy |
+| `npm run setup:r2` | Enable R2, create the bucket, uncomment in `wrangler.jsonc`, and redeploy |
+| `npm run setup:secrets` | Upload/rotate `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, and `APP_PASSWORD` |
+| `npm run setup:domain` | Add a custom domain route to `wrangler.jsonc` and redeploy |
+
+---
+
+## Creating the Slack App (Fastest Way: Manifest)
+
+1. Go to [api.slack.com/apps](https://api.slack.com/apps) → **Create New App → From a manifest**.
+2. Pick your workspace and paste the contents of [slack-app-manifest.json](./slack-app-manifest.json).
+3. Replace `https://REPLACE_WITH_YOUR_WORKER_URL/api/slack/events` with your live Worker URL (or custom domain):
+   ```text
+   https://<your-worker-url>/api/slack/events
+   ```
+4. Click **Create** → **Install to Workspace**.
+5. Copy these two values (paste them when `npm run setup` or `npm run setup:secrets` asks):
+   - **OAuth & Permissions → Bot User OAuth Token** (`xoxb-...`)
+   - **Basic Information → Signing Secret**
+6. In Slack, invite the bot into only the channels you want to archive:
+   ```text
+   /invite @Slack Freeium
+   ```
+7. Open your web app → **Storage & Sync → Sync Last 90 Days**.
+
+> **Why an internal app?** Installing the app only in your own workspace keeps it exempt from Slack's strict non-Marketplace rate caps on `conversations.history` (1 req/min, 15 messages/call).
+
+---
+
+## Using Your Own Domain
+
+If you already own a domain (e.g. `yourdomain.com`) and want Slack Freeium at `slack.yourdomain.com`:
+
+### A. If your domain's DNS is already on Cloudflare
+**Easiest (Dashboard):**
+1. Open **Cloudflare Dashboard → Workers & Pages → `slack-freeium` → Settings → Domains & Routes**.
+2. Click **Add → Custom Domain** and enter `slack.yourdomain.com`.
+3. Cloudflare automatically creates the DNS record and TLS certificate (usually live within 1–2 minutes).
+
+**Or via Wrangler (`npm run setup:domain`):**
+Add this to `wrangler.jsonc` and run `npm run deploy`:
+```jsonc
+"routes": [
+  {
+    "pattern": "slack.yourdomain.com",
+    "custom_domain": true
+  }
+]
+```
+
+### B. If your domain is registered somewhere else (Namecheap, GoDaddy, Route 53, etc.)
+1. Log in to [dash.cloudflare.com](https://dash.cloudflare.com) → **Add a domain** → pick the **Free** plan.
+2. Cloudflare will show you two nameservers (e.g. `aria.ns.cloudflare.com`, `bob.ns.cloudflare.com`).
+3. Update your domain's nameservers at your registrar to those two values (your existing DNS records are imported automatically).
+4. Once Cloudflare shows the domain as **Active**, follow step **A** above.
+
+> **Don't forget:** After switching to a custom domain, update your Slack App's **Event Subscriptions → Request URL** to `https://slack.yourdomain.com/api/slack/events`.
+
+---
+
+## Local Preview & Demo Data
+
+Want to try the UI before connecting Slack?
 
 ```bash
 npm install
@@ -24,88 +112,40 @@ npm run db:seed:local
 npm run dev:worker
 ```
 
-Open `http://127.0.0.1:8787` to browse the sample channels, threads, reactions, and search.
+Open `http://127.0.0.1:8787` to explore the sample channels, threads, reactions, and `Ctrl+K` search.
+
+### Removing Demo Data
+
+Whenever you're ready to switch to real Slack messages, click **Remove Demo Data** (two-step confirmation) in either:
+- The amber **demo preview banner** at the top of the app, **or**
+- The **Storage & Sync** modal in the bottom-left corner.
+
+*(Safety check: the backend `POST /api/admin/clear-demo` endpoint only deletes data while `sync_state.mode` is `demo`, so it refuses to wipe a live workspace archive.)*
 
 ---
 
-## 2. Create Your Cloudflare Resources
+## Manual Setup (Alternative to `npm run setup`)
 
 ```bash
-# Authenticate Wrangler
+# 1. Authenticate & create D1
 npx wrangler login
-
-# Create the D1 database
 npx wrangler d1 create slack-freeium
-```
-
-Copy the printed `database_id` into `wrangler.jsonc`, then run the migration:
-
-```bash
+# Paste the printed database_id into wrangler.jsonc, then migrate:
 npm run db:migrate:remote
-```
 
-*(Optional)* Enable R2 to archive raw event payloads and uploaded files:
-
-```bash
+# 2. (Optional) After enabling R2 in Cloudflare Dashboard:
 npx wrangler r2 bucket create slack-freeium-archive
-```
+# Uncomment the r2_buckets block in wrangler.jsonc
 
-Then uncomment the `r2_buckets` block in `wrangler.jsonc`.
-
----
-
-## 3. Configure Secrets & Deploy
-
-```bash
-npx wrangler secret put SLACK_BOT_TOKEN       # xoxb-...
-npx wrangler secret put SLACK_SIGNING_SECRET  # from Slack Basic Information
-npx wrangler secret put APP_PASSWORD          # optional password gate for the web UI
-npx wrangler secret put SESSION_SECRET        # optional random string for cookie signing
-
+# 3. Deploy to get your live *.workers.dev URL
 npm run deploy
+
+# 4. Upload secrets (after creating your Slack app)
+npx wrangler secret put SLACK_BOT_TOKEN
+npx wrangler secret put SLACK_SIGNING_SECRET
+npx wrangler secret put APP_PASSWORD
+npx wrangler secret put SESSION_SECRET
 ```
-
-Note your deployed Worker URL (e.g. `https://slack-freeium.<your-subdomain>.workers.dev`).
-
----
-
-## 4. Create the Slack App
-
-1. Go to [api.slack.com/apps](https://api.slack.com/apps) → **Create New App → From scratch**.
-   - Keep it as an **internal app** installed only in your workspace (exempt from Slack's non-Marketplace rate caps).
-2. **OAuth & Permissions → Bot Token Scopes**:
-   - `channels:read`, `channels:history`
-   - `groups:read`, `groups:history` *(for private channels you invite the bot into)*
-   - `users:read`
-   - `files:read` *(optional, for mirroring attachments to R2)*
-3. **Install to Workspace** → copy the **Bot User OAuth Token** (`xoxb-...`).
-4. **Basic Information** → copy the **Signing Secret**.
-5. **Event Subscriptions → Enable Events**:
-   - Request URL: `https://<your-worker-url>/api/slack/events`
-   - Subscribe to bot events:
-     - `message.channels`
-     - `message.groups` *(if archiving private channels)*
-     - `reaction_added`, `reaction_removed`
-     - `channel_rename`, `channel_created`, `channel_archive`, `channel_unarchive`
-     - `user_change`, `team_join`
-6. **Save Changes**, then in Slack run `/invite @YourBotName` inside each channel you want to archive.
-
----
-
-## 5. Run Your Initial 90-Day Backfill
-
-Open your deployed web app → click **Storage & Sync** in the sidebar footer → **Sync Last 90 Days**.
-
-Or trigger it from the CLI:
-
-```bash
-curl -X POST https://<your-worker-url>/api/admin/sync \
-  -H "Authorization: Bearer YOUR_APP_PASSWORD" \
-  -H "Content-Type: application/json" \
-  -d '{"lookbackDays": 90}'
-```
-
-A daily Cron Trigger (`0 4 * * *` UTC) also checks the last 3 days automatically to recover anything missed during brief downtime.
 
 ---
 
@@ -117,3 +157,11 @@ A daily Cron Trigger (`0 4 * * *` UTC) also checks the last 3 days automatically
 | `ARCHIVE_FILES` | `"true"` | Set `"false"` to skip downloading attachments into R2 |
 | `CHANNEL_ALLOWLIST` | `""` | Comma-separated channel IDs (`C01...,C02...`) to restrict archiving |
 | `SYNC_LOOKBACK_DAYS` | `"90"` | Default backfill window (Slack Free max is `90`) |
+
+---
+
+## Daily Maintenance & Public Fork Checklist
+
+- A daily Cron Trigger (`0 4 * * *` UTC) automatically checks the last 3 days of messages to catch anything missed during brief downtime.
+- Never commit `.dev.vars` or real tokens (`.dev.vars` is already in `.gitignore`). Production secrets live only in Cloudflare's encrypted secret store.
+- Always set `APP_PASSWORD` (or place **Cloudflare Access** in front of the domain) before sharing your archive URL.
