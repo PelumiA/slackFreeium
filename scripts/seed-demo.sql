@@ -19,7 +19,7 @@ INSERT OR REPLACE INTO messages (channel_id, ts, ts_num, user_id, username, text
   ('C01GENERAL', '1766246650.000100', 1766246650.0001, 'U01ALICE', 'alice', 'Huge win. We were losing RFC links and outage notes every 90 days on Free.', '1766246400.000100', NULL, 0, NULL, NULL, 0, '[]', '[]', 1766246650),
   ('C01GENERAL', '1766246900.000100', 1766246900.0001, 'U04DEV', 'devon', 'And zero egress fees if we flip on R2 later for attachments :rocket:', '1766246400.000100', NULL, 0, NULL, NULL, 0, '[]', '[]', 1766246900),
   ('C01GENERAL', '1766332800.000100', 1766332800.0001, 'U03PRIYA', 'priya', 'Morning team! Shared the updated Q1 roadmap notes in <#C02ENG|engineering>. Ping <@U01ALICE> if anything looks off.', NULL, NULL, 0, NULL, NULL, 0, '[]', '[]', 1766332800),
-  ('C01GENERAL', '1766333100.000100', 1766333100.0001, 'U02MARCUS', 'marcus', 'Quick reminder: search uses SQLite FTS5 so you can hit `Ctrl+K` (or `Cmd+K`) to jump straight to any old thread.', NULL, NULL, 0, NULL, NULL, 0, '[]', '[]', 1766333100);
+  ('C01GENERAL', '1766333100.000100', 1766333100.0001, 'U02MARCUS', 'marcus', 'Quick reminder: use `Ctrl+K` (or `Cmd+K`) to switch channels, or search messages to find an old thread.', NULL, NULL, 0, NULL, NULL, 0, '[]', '[]', 1766333100);
 
 -- Messages in #engineering
 INSERT OR REPLACE INTO messages (channel_id, ts, ts_num, user_id, username, text, thread_ts, subtype, reply_count, latest_reply, edited_ts, is_deleted, files_json, attachments_json, updated_at) VALUES

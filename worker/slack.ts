@@ -17,7 +17,7 @@ const SLACK_API_BASE = 'https://slack.com/api';
 export async function verifySlackSignature(
   request: Request,
   rawBody: string,
-  signingSecret: string
+  signingSecret: string,
 ): Promise<boolean> {
   const timestamp = request.headers.get('X-Slack-Request-Timestamp');
   const signature = request.headers.get('X-Slack-Signature');
@@ -33,10 +33,10 @@ export async function verifySlackSignature(
   return timingSafeEqual(computed, signature);
 }
 
-async function slackApiCall<T extends Record<string, unknown>>(
+export async function slackApiCall<T extends Record<string, unknown>>(
   token: string,
   method: string,
-  params: Record<string, string | number | undefined> = {}
+  params: Record<string, string | number | undefined> = {},
 ): Promise<T> {
   const url = new URL(`${SLACK_API_BASE}/${method}`);
   for (const [k, v] of Object.entries(params)) {
@@ -44,7 +44,10 @@ async function slackApiCall<T extends Record<string, unknown>>(
   }
 
   for (let attempt = 0; attempt < 3; attempt++) {
-    const resp = await fetch(url.toString(), {
+    const post = method === 'conversations.join' || method === 'auth.test';
+    const resp = await fetch(post ? url.origin + url.pathname : url.toString(), {
+      method: post ? 'POST' : 'GET',
+      body: post ? url.searchParams : undefined,
       headers: { Authorization: `Bearer ${token}` },
     });
 
@@ -64,16 +67,23 @@ async function slackApiCall<T extends Record<string, unknown>>(
   throw new Error(`Slack API ${method} rate-limited after retries`);
 }
 
-export async function processSlackEvent(
-  env: Env,
-  payload: SlackEventPayload
-): Promise<void> {
+export async function processSlackEvent(env: Env, payload: SlackEventPayload): Promise<void> {
   const event = payload.event;
   if (!event || typeof event.type !== 'string') return;
 
   const eventId = payload.event_id || crypto.randomUUID();
   const type = event.type;
 
+  if (type === 'message' || type === 'reaction_added' || type === 'reaction_removed') {
+    const id = type === 'message' ? event.channel : (event.item as { channel?: string })?.channel;
+    if (
+      typeof id === 'string' &&
+      (await env.DB.prepare('SELECT 1 FROM sync_state WHERE key = ?')
+        .bind('paused:' + id)
+        .first())
+    )
+      return;
+  }
   if (type === 'message') {
     const channelId = typeof event.channel === 'string' ? event.channel : '';
     if (!channelId || !isChannelAllowed(env, channelId)) return;
@@ -105,7 +115,7 @@ export async function processSlackEvent(
         const info = await slackApiCall<{ channel: Record<string, unknown> }>(
           env.SLACK_BOT_TOKEN,
           'conversations.info',
-          { channel: channelId }
+          { channel: channelId },
         );
         if (info.channel) await upsertChannel(env, info.channel);
       } catch {
@@ -128,7 +138,7 @@ export async function processSlackEvent(
           const info = await slackApiCall<{ user: Record<string, unknown> }>(
             env.SLACK_BOT_TOKEN,
             'users.info',
-            { user: event.user }
+            { user: event.user },
           );
           if (info.user) await upsertUser(env, info.user);
         } catch {
@@ -195,9 +205,43 @@ export interface SyncResult {
   errors: string[];
 }
 
+export async function pausedChannels(env: Env) {
+  const rows = await env.DB.prepare("SELECT key FROM sync_state WHERE key LIKE 'paused:%'").all<{
+    key: string;
+  }>();
+  return rows.results.map((row) => row.key.slice(7));
+}
+
 export async function syncWorkspaceFromSlack(
   env: Env,
-  options: { lookbackDays?: number; channelId?: string } = {}
+  options: { lookbackDays?: number; channelId?: string } = {},
+) {
+  let summary: SyncResult | undefined;
+  try {
+    summary = await runSync(env, options);
+    return summary;
+  } finally {
+    const history = await env.DB.prepare(
+      "SELECT value FROM sync_state WHERE key='sync_history'",
+    ).first<string>('value');
+    const entry = {
+      at: Math.floor(Date.now() / 1000),
+      days: options.lookbackDays ?? 90,
+      messages: summary?.messagesSynced ?? 0,
+      errors: summary ? summary.errors.length : 1,
+      channels: summary?.channelsSynced ?? 0,
+    };
+    await setSyncState(
+      env,
+      'sync_history',
+      JSON.stringify([entry, ...JSON.parse(history || '[]')].slice(0, 10)),
+    );
+  }
+}
+
+async function runSync(
+  env: Env,
+  options: { lookbackDays?: number; channelId?: string } = {},
 ): Promise<SyncResult> {
   const token = env.SLACK_BOT_TOKEN;
   if (!token) {
@@ -206,7 +250,7 @@ export async function syncWorkspaceFromSlack(
 
   const lookbackDays = Math.max(
     1,
-    Math.min(90, options.lookbackDays ?? Number(env.SYNC_LOOKBACK_DAYS || 90))
+    Math.min(90, options.lookbackDays ?? Number(env.SYNC_LOOKBACK_DAYS || 90)),
   );
   const oldestTs = String(Math.floor(Date.now() / 1000) - lookbackDays * 86400);
 
@@ -238,7 +282,7 @@ export async function syncWorkspaceFromSlack(
     const info = await slackApiCall<{ channel: Record<string, unknown> }>(
       token,
       'conversations.info',
-      { channel: options.channelId }
+      { channel: options.channelId },
     );
     if (info.channel) channelsToSync.push(info.channel);
   } else {
@@ -262,8 +306,10 @@ export async function syncWorkspaceFromSlack(
     } while (chCursor);
   }
 
+  const paused = await pausedChannels(env);
   for (const ch of channelsToSync) {
     const chId = String(ch.id || '');
+    if (paused.includes(chId) || !isChannelAllowed(env, chId)) continue;
     await upsertChannel(env, ch);
     result.channelsSynced++;
 
@@ -315,7 +361,8 @@ export async function syncWorkspaceFromSlack(
     }
   }
 
-  await setSyncState(env, 'last_sync_at', String(Math.floor(Date.now() / 1000)));
+  if (!result.errors.length && result.channelsSynced)
+    await setSyncState(env, 'last_sync_at', String(Math.floor(Date.now() / 1000)));
   await setSyncState(env, 'mode', 'live');
   return result;
 }

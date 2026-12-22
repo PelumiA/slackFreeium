@@ -1,5 +1,6 @@
 import { CheckCircle2, Cloud, Database, Loader2, RefreshCw, Shield, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
+import { notify } from '../lib/ui';
 import { api } from '../lib/api';
 import { formatRelativeTime } from '../lib/mrkdwn';
 import type { ArchiveStatus, SyncSummary } from '../types';
@@ -8,11 +9,19 @@ interface StatusModalProps {
   open: boolean;
   status: ArchiveStatus | null;
   onClose: () => void;
+  onFailed: () => void;
   onSynced: () => void;
   onDemoCleared: () => void;
 }
 
-export function StatusModal({ open, status, onClose, onSynced, onDemoCleared }: StatusModalProps) {
+export function StatusModal({
+  open,
+  status,
+  onClose,
+  onFailed,
+  onSynced,
+  onDemoCleared,
+}: StatusModalProps) {
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [syncResult, setSyncResult] = useState<SyncSummary | null>(null);
@@ -32,8 +41,11 @@ export function StatusModal({ open, status, onClose, onSynced, onDemoCleared }: 
     try {
       const res = await api.triggerSync(90);
       setSyncResult(res.summary);
-      onSynced();
+      notify(res.summary.errors.length ? 'Sync completed with errors' : 'Sync finished');
+      await onSynced();
     } catch (err) {
+      onFailed();
+      notify('Sync failed. Check Storage & Sync.');
       setSyncError(err instanceof Error ? err.message : 'Sync failed');
     } finally {
       setSyncing(false);
@@ -62,7 +74,9 @@ export function StatusModal({ open, status, onClose, onSynced, onDemoCleared }: 
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-zinc-700 dark:bg-[#1F2227]"
+        role="dialog"
+        aria-label="Storage and sync"
+        className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-zinc-700 dark:bg-[#1F2227]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-zinc-700">
@@ -147,8 +161,7 @@ export function StatusModal({ open, status, onClose, onSynced, onDemoCleared }: 
 
           <div className="flex flex-wrap justify-between gap-2 text-[12px] text-slate-500 dark:text-zinc-400">
             <span>
-              Last backfill:{' '}
-              {status?.lastSyncAt ? formatRelativeTime(status.lastSyncAt) : 'never'}
+              Last backfill: {status?.lastSyncAt ? formatRelativeTime(status.lastSyncAt) : 'never'}
             </span>
             <span>
               Last live event:{' '}
@@ -168,6 +181,17 @@ export function StatusModal({ open, status, onClose, onSynced, onDemoCleared }: 
               <div>
                 Synced {syncResult.channelsSynced} channels, {syncResult.messagesSynced} messages,
                 and {syncResult.repliesSynced} thread replies.
+                {!syncResult.channelsSynced && (
+                  <p>
+                    Invite the bot to a channel in Slack or open Settings → Slack to join public
+                    channels.
+                  </p>
+                )}
+                {syncResult.errors.map((msg, i) => (
+                  <p className="text-rose-700 dark:text-rose-300" key={i}>
+                    {msg}
+                  </p>
+                ))}
               </div>
             </div>
           )}
@@ -226,7 +250,7 @@ export function StatusModal({ open, status, onClose, onSynced, onDemoCleared }: 
             <button
               type="button"
               onClick={handleSync}
-              disabled={syncing || !status?.slackConfigured}
+              disabled={syncing || isDemo || !status?.slackConfigured}
               className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#1264A3] px-4 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-[#0f5285] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {syncing ? (

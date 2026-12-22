@@ -10,6 +10,11 @@ export default {
     if (url.pathname === '/api/slack/events' && request.method === 'POST') {
       const rawBody = await request.text();
       if (!env.SLACK_SIGNING_SECRET) {
+        // Slack verifies the URL during app creation, before a secret is available.
+        const probe = await new Response(rawBody).json<SlackEventPayload>().catch(() => null);
+        if (probe?.type === 'url_verification' && typeof probe.challenge === 'string') {
+          return Response.json({ challenge: probe.challenge });
+        }
         return new Response('SLACK_SIGNING_SECRET is not configured', { status: 500 });
       }
 
