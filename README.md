@@ -32,7 +32,7 @@ npm run setup
 2. **Create & migrate D1 database** — creates `slack-freeium` (or reuses it if it exists), writes the `database_id` into `wrangler.jsonc`, and applies `migrations/0001_init.sql`.
 3. **Pause for R2 storage (optional)** — gives you a chance to open **Cloudflare Dashboard → R2 Object Storage**, add a payment method to activate the free 10 GB/mo tier, then creates `slack-freeium-archive` and uncomments `r2_buckets` in `wrangler.jsonc`. You can also type `skip` and run `npm run setup:r2` later.
 4. **Deploy the Worker** — publishes your app and prints your live `https://slack-freeium.<subdomain>.workers.dev` URL (needed before creating the Slack app so Event Subscriptions verification succeeds immediately).
-5. **Slack App & secrets** — pauses while you create your Slack app using [slack-app-manifest.json](./slack-app-manifest.json), then prompts for `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, and `APP_PASSWORD` (and auto-generates a random `SESSION_SECRET`).
+5. **Slack App & secrets** — prints ready-to-paste JSON with the deployed request URL using [slack-app-manifest.json](./slack-app-manifest.json), then prompts for `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, and `APP_PASSWORD` (and auto-generates a random `SESSION_SECRET`).
 6. **Optional custom domain** — if you already own a domain, offers to attach it right in `wrangler.jsonc` and redeploy.
 
 ### Standalone Setup Commands
@@ -60,7 +60,7 @@ You can also run any step by itself later:
 5. Copy these two values (paste them when `npm run setup` or `npm run setup:secrets` asks):
    - **OAuth & Permissions → Bot User OAuth Token** (`xoxb-...`)
    - **Basic Information → Signing Secret**
-6. In Slack, invite the bot into only the channels you want to archive:
+6. Run `npm run join:all` with `SLACK_BOT_TOKEN` in your environment to join all visible, active public channels. Existing installs must add the `channels:join` bot scope and reinstall first. Rerun for new channels. Private channels require individual invites. To select channels manually, invite the bot into only the channels you want to archive:
    ```text
    /invite @Slack Freeium
    ```

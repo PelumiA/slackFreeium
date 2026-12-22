@@ -233,11 +233,26 @@ async function deployWorker() {
 
 async function setupSecrets(workerUrl) {
   heading('Secrets', 'Connect Your Slack App & Password');
-  const displayUrl = workerUrl || 'https://<your-worker-url>.workers.dev';
+  while (!workerUrl) {
+    const value = (await rl.question('  Worker HTTPS URL or custom domain (Enter to skip manifest): ')).trim();
+    if (!value) break;
+    const url = URL.parse(value.includes('://') ? value : 'https://' + value);
+    if (url?.protocol === 'https:' && url.hostname.includes('.') && !url.username && !url.password) {
+      workerUrl = url.origin;
+    } else {
+      warn('Enter a valid HTTPS URL.');
+    }
+  }
   info('If you have not created your Slack app yet:');
   info('  1. Open https://api.slack.com/apps -> Create New App -> From a manifest');
-  info('  2. Paste the contents of slack-app-manifest.json and replace request_url with:');
-  info(`     \x1b[1m${displayUrl}/api/slack/events\x1b[0m`);
+  if (workerUrl) {
+    const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'slack-app-manifest.json'), 'utf8'));
+    manifest.settings.event_subscriptions.request_url = new URL('/api/slack/events', workerUrl).href;
+    info('  2. Paste this JSON into Slack:');
+    console.log(JSON.stringify(manifest, null, 2));
+  } else {
+    info('  2. Set request_url in slack-app-manifest.json before pasting it.');
+  }
   info('  3. Click Install to Workspace, then copy:');
   info('     - Bot User OAuth Token (xoxb-...) from OAuth & Permissions');
   info('     - Signing Secret from Basic Information');
@@ -348,7 +363,7 @@ async function main() {
     await setupCustomDomain();
 
     console.log('\n\x1b[1;32mAll set!\x1b[0m Final two quick steps:');
-    console.log('  1. In Slack, run `/invite @Slack Freeium` inside each channel to archive.');
+    console.log('  1. Use /invite @Slack Freeium per channel or npm run join:all for all public channels.');
     console.log(`  2. Open ${workerUrl || 'your Worker URL'} -> Storage & Sync -> Sync Last 90 Days.`);
   } finally {
     rl.close();
