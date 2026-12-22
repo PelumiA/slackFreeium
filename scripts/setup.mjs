@@ -289,7 +289,7 @@ async function setupCustomDomain() {
   const wantDomain = await askYesNo('Configure a custom domain in wrangler.jsonc now?', false);
   if (!wantDomain) {
     info('No problem — your *.workers.dev URL works out of the box!');
-    info('See README.md "Using Your Own Domain" anytime you want to add one.');
+    info('Open Settings in the sidebar or run npm run setup:domain to add one later.');
     return;
   }
 
@@ -310,7 +310,8 @@ async function setupCustomDomain() {
     return;
   }
 
-  const insertion = `  "routes": [
+  const keepWorkerUrl = /^\s*"workers_dev"\s*:/m.test(content) ? '' : '  "workers_dev": true,\n';
+  const insertion = `${keepWorkerUrl}  "routes": [
     {
       "pattern": "${domain}",
       "custom_domain": true

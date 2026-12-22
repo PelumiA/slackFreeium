@@ -11,7 +11,7 @@ Archive selected Slack channels permanently on **Cloudflare's free tier** and br
 - **Cloudflare Worker** (`worker/`) — single deployment serving the REST API, Slack Events webhook, daily safety-net Cron Trigger, and compiled React SPA (`dist/`).
 - **Cloudflare D1** *(free: 5 GB storage, 5M reads/day)* — stores channels, users, messages, reactions, files metadata, and an **FTS5** full-text search index.
 - **Cloudflare R2** *(optional — free: 10 GB/mo, $0 egress)* — stores immutable raw Slack event JSON payloads and mirrored file attachments. *(Cloudflare requires a payment method on file to activate R2, even within the free tier. Everything works on D1 alone until you enable it.)*
-- **React + Vite + Tailwind CSS v4** (`src/`) — Slack-like UI with aubergine sidebar, light/dark canvas toggle, grouped messages, mrkdwn formatting, thread drawer, and `Ctrl+K` / `Cmd+K` search.
+- **React + Vite + Tailwind CSS v4** (`src/`) — Slack-like UI with aubergine sidebar, light/dark canvas toggle, grouped messages, mrkdwn formatting, thread drawer, and `Ctrl+K` / `Cmd+K` channel switching.
 
 ---
 
@@ -70,7 +70,23 @@ You can also run any step by itself later:
 
 ---
 
+## Using the archive
+
+- Press **Ctrl+K** or **Cmd+K** to switch channels with the arrow keys and Enter. Star a channel to pin it. Click a group heading to collapse it.
+- Search by text, sender, channel, date range or attachments. Select a result to load the surrounding conversation. Use the calendar to jump to a day or **Back to latest** to return.
+- Hover over a message or use its touch controls to copy text, share an archive link or open a thread. Recipients need access to this archive.
+- **Settings → General** saves the display name, theme, spacing and time format in this browser, along with pins and reading positions.
+- **Settings → Slack** tests the bot token and lists channels. Confirm public channel joins, then run a sync. Private channels need direct invitations. Pausing skips incoming messages, reactions and backfills without removing existing data. A later sync can import messages from the paused period. The Worker allowlist still applies.
+- Slack management requires a password-protected archive. Anyone signed in with the shared archive password can manage channels. Only share it with trusted operators.
+- **Settings → Storage & Sync** shows D1 size, indexed file sizes and the last ten sync runs recorded since this update. Indexed bytes exclude raw events and are not a billing estimate.
+
+## Resume skipped setup
+
+Open **Settings** (the wrench beside Storage & Sync). In the original project directory on the same computer, run `npm run setup:local`. Choose **Run locally** for a task, confirm on the local page, then follow the terminal prompts. The launcher listens only on 127.0.0.1:47831 and exits after one task or ten idle minutes. You can also run the individual commands shown in Settings directly.
+
 ## Using Your Own Domain
+
+Already using a workers.dev address? Attach the new hostname to the **same Worker**. No data migration or DNS redirect is needed. Use an unused hostname in an active Cloudflare zone in the same account. Check that your archive password or access policy protects both addresses.
 
 If you already own a domain (e.g. `yourdomain.com`) and want Slack Freeium at `slack.yourdomain.com`:
 
@@ -81,8 +97,9 @@ If you already own a domain (e.g. `yourdomain.com`) and want Slack Freeium at `s
 3. Cloudflare automatically creates the DNS record and TLS certificate (usually live within 1–2 minutes).
 
 **Or via Wrangler (`npm run setup:domain`):**
-Add this to `wrangler.jsonc` and run `npm run deploy`:
+Run `npm run setup:domain`, enter the hostname, and approve redeployment. The wizard keeps workers.dev active unless explicitly configured otherwise. For manual configuration, add the following to `wrangler.jsonc` and run `npm run deploy`:
 ```jsonc
+"workers_dev": true,
 "routes": [
   {
     "pattern": "slack.yourdomain.com",
@@ -97,7 +114,7 @@ Add this to `wrangler.jsonc` and run `npm run deploy`:
 3. Update your domain's nameservers at your registrar to those two values (your existing DNS records are imported automatically).
 4. Once Cloudflare shows the domain as **Active**, follow step **A** above.
 
-> **Don't forget:** After switching to a custom domain, update your Slack App's **Event Subscriptions → Request URL** to `https://slack.yourdomain.com/api/slack/events`.
+> **Don't forget:** Open the new HTTPS address and verify that the archive loads. Then update your Slack App's **Event Subscriptions → Request URL** to `https://slack.yourdomain.com/api/slack/events`. Wait for **Verified** and save changes.
 
 ---
 
@@ -112,7 +129,7 @@ npm run db:seed:local
 npm run dev:worker
 ```
 
-Open `http://127.0.0.1:8787` to explore the sample channels, threads, reactions, and `Ctrl+K` search.
+Open `http://127.0.0.1:8787` to explore the sample channels, threads, reactions, and `Ctrl+K` channel switching.
 
 ### Removing Demo Data
 

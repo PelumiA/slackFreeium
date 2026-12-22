@@ -33,23 +33,35 @@ export const api = {
       body: JSON.stringify({ password }),
     }),
   logout: () => fetchJson<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+  getActivity: () => fetchJson<Pick<ArchiveStatus, 'lastEventAt' | 'lastSyncAt'>>('/api/activity'),
   getStatus: () => fetchJson<ArchiveStatus>('/api/status'),
   getChannels: () => fetchJson<{ channels: Channel[] }>('/api/channels'),
   getUsers: () => fetchJson<{ users: User[] }>('/api/users'),
-  getMessages: (channelId: string, before?: number | null, limit = 50) => {
+  manage: <T>(action: string, body: object = {}) =>
+    fetchJson<T>('/api/manage/' + action, { method: 'POST', body: JSON.stringify(body) }),
+  getMessages: (
+    channelId: string,
+    before?: number | null,
+    limit = 50,
+    around?: number,
+    after?: number,
+  ) => {
     const params = new URLSearchParams({ limit: String(limit) });
+    if (around) params.set('around', String(around));
+    if (after) params.set('after', String(after));
     if (before) params.set('before', String(before));
-    return fetchJson<{ messages: Message[]; hasMore: boolean; oldestTs: number | null }>(
-      `/api/channels/${encodeURIComponent(channelId)}/messages?${params.toString()}`
-    );
+    return fetchJson<{
+      messages: Message[];
+      newer?: boolean;
+      hasMore: boolean;
+      oldestTs: number | null;
+    }>(`/api/channels/${encodeURIComponent(channelId)}/messages?${params.toString()}`);
   },
   getThread: (channelId: string, threadTs: string) =>
     fetchJson<{ parent: Message | null; replies: Message[] }>(
-      `/api/channels/${encodeURIComponent(channelId)}/threads/${encodeURIComponent(threadTs)}`
+      `/api/channels/${encodeURIComponent(channelId)}/threads/${encodeURIComponent(threadTs)}`,
     ),
-  search: (query: string, channelId?: string) => {
-    const params = new URLSearchParams({ q: query });
-    if (channelId) params.set('channel', channelId);
+  search: (params: URLSearchParams) => {
     return fetchJson<{ results: SearchResult[] }>(`/api/search?${params.toString()}`);
   },
   triggerSync: (lookbackDays = 90) =>

@@ -74,6 +74,11 @@ export interface SearchResult extends Message {
 }
 
 export interface ArchiveStatus {
+  databaseBytes: number;
+  fileBytes: number;
+  paused: string[];
+  allowlist: string[];
+  history: { at: number; days: number; messages: number; channels: number; errors: number }[];
   workspaceName: string;
   r2Enabled: boolean;
   slackConfigured: boolean;

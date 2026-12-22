@@ -50,9 +50,9 @@ export function resolveEmoji(name: string): string {
   return SLACK_EMOJIS[clean] || `:${name}:`;
 }
 
-export function formatTime(tsNum: number): string {
+export function formatTime(tsNum: number,hour12?:boolean): string {
   const d = new Date(tsNum * 1000);
-  return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12 });
 }
 
 export function formatDayLabel(tsNum: number): string {
