@@ -71,6 +71,19 @@ test('filters combine with full text and work without keywords', async () => {
       .get().n,
   );
 });
+test('search keeps punctuated words intact and treats operators as text', async () => {
+  const text = 'Notes from the follow-up at 10:30, see v1.2 (draft) OR ask "Sam"';
+  db.prepare(
+    "INSERT INTO messages(channel_id,ts,ts_num,text,updated_at) VALUES('C01GENERAL','50',50,?,1)",
+  ).run(text);
+  db.prepare("INSERT INTO messages_fts(channel_id,ts,text) VALUES('C01GENERAL','50',?)").run(text);
+  const count = async (q) =>
+    (await get('search?until=100&q=' + encodeURIComponent(q))).results.length;
+  for (const q of ['follow-up', 'follow-u', '10:30', '(draft)', '"Sam"', 'notes - draft', 'OR'])
+    assert.equal(await count(q), 1, q);
+  assert.equal(await count('up-follow'), 0);
+  assert.equal(await count('- "*'), 0);
+});
 test('date window includes the target and pages forward without overlap', async () => {
   db.exec("INSERT INTO channels(id,name,updated_at) VALUES('C9','history',1)");
   const insert = db.prepare(
