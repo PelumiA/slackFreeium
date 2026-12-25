@@ -103,13 +103,11 @@ async function hydrateMessages(env: Env, rows: MessageRow[]): Promise<ApiMessage
 }
 
 function buildFtsQuery(input: string): string | null {
-  const tokens = input
-    .trim()
-    .split(/\s+/)
-    .map((t) => t.replace(/["*^():\-]/g, ''))
-    .filter((t) => t.length > 0);
+  // Quoting makes FTS5 read operators as text and split words the way the index did,
+  // so "follow-up" matches "follow" then "up". Punctuation alone has nothing to match.
+  const tokens = input.split(/\s+/).filter((t) => /[\p{L}\p{N}]/u.test(t));
   if (tokens.length === 0) return null;
-  return tokens.map((t) => `"${t}"*`).join(' AND ');
+  return tokens.map((t) => `"${t.replaceAll('"', '""')}"*`).join(' AND ');
 }
 
 export async function handleApiRequest(request: Request, env: Env): Promise<Response> {
